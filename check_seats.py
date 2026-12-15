@@ -47,7 +47,6 @@ COMBO_SWAP = [
 # ============================================================================
 
 SCHEDULE_URL = "https://eservices.ju.edu.jo/courseQuery/DefaultE.aspx"
-MAKE_WEBHOOK_URL = os.environ.get("MAKE_WEBHOOK_URL", "").strip()
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
@@ -68,7 +67,6 @@ def fetch_all_courses_html():
         "Accept-Language": "en-US,en;q=0.9",
     }
 
-    # 1) Load page to grab ASP.NET form tokens & session cookie
     r1 = session.get(SCHEDULE_URL, headers=headers, timeout=30)
     r1.raise_for_status()
     soup = BeautifulSoup(r1.text, "html.parser")
@@ -87,7 +85,6 @@ def fetch_all_courses_html():
         if selected:
             payload[name] = selected.get("value", "")
 
-    # 2) Press "All Courses" (Button4)
     btn4 = soup.find("input", {"name": "Button4"})
     payload["Button4"] = btn4.get("value", "All Courses") if btn4 else "All Courses"
 
@@ -196,20 +193,23 @@ def parse_and_check(html):
 
 def send_alert(message):
     print("\nSending alert:\n" + message)
-    if MAKE_WEBHOOK_URL:
-        r = requests.post(MAKE_WEBHOOK_URL, json={"message": message}, timeout=20)
-        print(f"[Make webhook] HTTP {r.status_code}")
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        print("⚠️ Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret!")
+        return
 
-    if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
-        r = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
-            json={"chat_id": TELEGRAM_CHAT_ID, "text": message},
-            timeout=20,
-        )
-        print(f"[Telegram] HTTP {r.status_code}")
+    r = requests.post(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+        json={"chat_id": TELEGRAM_CHAT_ID, "text": message},
+        timeout=20,
+    )
+    print(f"[Telegram] HTTP {r.status_code}")
+    if r.status_code != 200:
+        print("[Telegram Error]", r.text)
 
 
 if __name__ == "__main__":
+    if os.environ.get("TEST_ALERT", "").lower() == "true":
+        send_alert("📡 SECTION DETECTION ONLINE!\nAll 7 sections are being monitored 24/7.")
     html = fetch_all_courses_html()
     if html:
         parse_and_check(html)
