@@ -1,4 +1,5 @@
 import os
+import sys
 import requests
 from bs4 import BeautifulSoup
 
@@ -69,6 +70,10 @@ def fetch_all_courses_html():
 
     r1 = session.get(SCHEDULE_URL, headers=headers, timeout=30)
     r1.raise_for_status()
+    if "Request Rejected" in r1.text:
+        print("❌ GET was rejected by UoJ firewall:\n", r1.text[:300])
+        sys.exit(1)
+
     soup = BeautifulSoup(r1.text, "html.parser")
 
     payload = {}
@@ -99,8 +104,8 @@ def fetch_all_courses_html():
     print(f"[All Courses POST] HTTP {r2.status_code} | Size: {len(r2.text)} chars")
 
     if "Request Rejected" in r2.text:
-        print("⚠️ POST was rejected by firewall:\n", r2.text[:300])
-        return ""
+        print("❌ POST was rejected by UoJ firewall:\n", r2.text[:300])
+        sys.exit(1)
 
     return r2.text
 
@@ -135,6 +140,10 @@ def parse_and_check(html):
                 "hall": cells[10] if len(cells) > 10 else "",
                 "registered": cells[11] if len(cells) > 11 else "?",
             }
+
+    if len(found) == 0:
+        print("❌ ERROR: Found 0 of your watched sections! UoJ may have changed the page or failed to load courses.")
+        sys.exit(1)
 
     alerts = []
 
@@ -194,8 +203,8 @@ def parse_and_check(html):
 def send_alert(message):
     print("\nSending alert:\n" + message)
     if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
-        print("⚠️ Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret!")
-        return
+        print("❌ Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret!")
+        sys.exit(1)
 
     r = requests.post(
         f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
@@ -204,12 +213,12 @@ def send_alert(message):
     )
     print(f"[Telegram] HTTP {r.status_code}")
     if r.status_code != 200:
-        print("[Telegram Error]", r.text)
+        print("❌ [Telegram Error]", r.text)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
     if os.environ.get("TEST_ALERT", "").lower() == "true":
         send_alert("📡 SECTION DETECTION ONLINE!\nAll 7 sections are being monitored 24/7.")
     html = fetch_all_courses_html()
-    if html:
-        parse_and_check(html)
+    parse_and_check(html)
