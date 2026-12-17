@@ -1,5 +1,7 @@
 import os
+import random
 import sys
+import time
 import requests
 from bs4 import BeautifulSoup
 
@@ -220,5 +222,10 @@ def send_alert(message):
 if __name__ == "__main__":
     if os.environ.get("TEST_ALERT", "").lower() == "true":
         send_alert("📡 SECTION DETECTION ONLINE!\nAll 7 sections are being monitored 24/7.")
+    else:
+        delay = random.uniform(0, 20)
+        print(f"[Jitter] Sleeping {delay:.1f}s before checking UoJ...")
+        time.sleep(delay)
+
     html = fetch_all_courses_html()
     parse_and_check(html)
