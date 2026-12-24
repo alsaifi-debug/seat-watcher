@@ -39,6 +39,7 @@ COMBO_SWAP = [
 SCHEDULE_URL = "https://eservices.ju.edu.jo/courseQuery/DefaultE.aspx"
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 STATE_DIR = ".state"
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 AMMAN_TZ = timezone(timedelta(hours=3))
@@ -101,6 +102,36 @@ def send_telegram(message, fail_on_error=True):
             sys.exit(1)
         return False
     return True
+
+
+def send_ntfy(title, message):
+    if not NTFY_TOPIC:
+        return
+    try:
+        r = requests.post(
+            "https://ntfy.sh",
+            json={
+                "topic": NTFY_TOPIC,
+                "title": title,
+                "message": message,
+                "priority": 5,  # Max: longest multi-burst buzz; only alerts once (no loop) since "Keep alerting" is off
+                "tags": ["rotating_light"],
+                "click": "https://ujapps.ju.edu.jo/regapp/",
+                "actions": [
+                    {
+                        "action": "view",
+                        "label": "Open RegApp",
+                        "url": "https://ujapps.ju.edu.jo/regapp/",
+                    }
+                ],
+            },
+            timeout=15,
+        )
+        print(f"[ntfy] HTTP {r.status_code}")
+        if r.status_code != 200:
+            print("⚠️ [ntfy Error]", r.text[:200])
+    except Exception as e:
+        print(f"⚠️ [ntfy failed] {e}")
 
 
 def is_muted(course_id, section, muted_set):
@@ -388,10 +419,10 @@ def parse_and_check(html, state, wants_status=False):
                 )
                 alerted_set.add(key_str)
             else:
-                print(f"   ⏳ Still open (already alerted — skipping repeat ping)")
+                print("   ⏳ Still open (already alerted — skipping repeat ping)")
         else:
             if key_str in alerted_set:
-                print(f"   🔒 Closed again — resetting alert state")
+                print("   🔒 Closed again — resetting alert state")
                 alerted_set.discard(key_str)
 
     print("\n--- COMBO SWAP (Needs BOTH open) ---")
@@ -449,8 +480,9 @@ def parse_and_check(html, state, wants_status=False):
         combo_alerted = False
 
     if alerts:
-        full_msg = "\n\n".join(alerts) + "\n\n👉 https://ujapps.ju.edu.jo/regapp/"
-        send_telegram(full_msg, fail_on_error=True)
+        body = "\n\n".join(alerts)
+        send_ntfy("SEAT OPEN! — SecDec", body)
+        send_telegram(body + "\n\n👉 https://ujapps.ju.edu.jo/regapp/", fail_on_error=True)
     else:
         print("\nNo new alerts to send.")
 
@@ -484,6 +516,10 @@ if __name__ == "__main__":
         set_output("state_changed", "true")
 
     if os.environ.get("TEST_ALERT", "").lower() == "true":
+        send_ntfy(
+            "SEAT OPEN! [TEST] — SecDec",
+            "Test ping — check your chime, lock-screen preview, Open RegApp button, and call-style buzz!",
+        )
         send_telegram("📡 SECTION DETECTION ONLINE!\nAll 4 remaining sections are being monitored 24/7.\nSend /status anytime!")
     elif not wants_status:
         delay = random.uniform(0, 20)
